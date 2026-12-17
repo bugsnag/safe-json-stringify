@@ -37,8 +37,7 @@
   "overrides": {
     "eslint": {
       "ajv": "6.15.0",
-      "ajv-keywords": "3.5.2",
-      "cross-spawn": "^6.0.8"
+      "ajv-keywords": "3.5.2"
     },
     "external-editor": {
       "tmp": "0.2.7"
