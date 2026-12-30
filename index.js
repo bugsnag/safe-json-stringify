@@ -76,57 +76,58 @@ function prepareObjForSerialization (obj, redactedKeys, redactedPaths) {
 
     seen.push(obj)
 
-    if (typeof obj.toJSON === 'function') {
-      try {
-        // we're not going to count this as an edge because it
-        // replaces the value of the currently visited object
-        edges--
-        var fResult = visit(obj.toJSON(), path)
-        seen.pop()
-        return fResult
-      } catch (err) {
-        return throwsMessage(err)
-      }
-    }
-
-    var er = isError(obj)
-    if (er) {
-      edges--
-      var eResult = visit({ name: obj.name, message: obj.message }, path)
-      seen.pop()
-      return eResult
-    }
-
-    if (isArray(obj)) {
-      var aResult = []
-      for (var i = 0, len = obj.length; i < len; i++) {
-        if (edgesExceeded()) {
-          aResult.push(REPLACEMENT_NODE)
-          break
-        }
-        aResult.push(visit(obj[i], path.concat('[]')))
-      }
-      seen.pop()
-      return aResult
-    }
-
-    var result = {}
     try {
-      for (var prop in obj) {
-        if (!Object.prototype.hasOwnProperty.call(obj, prop)) continue
-        if (isDescendent(redactedPaths, path.join('.')) && shouldRedact(redactedKeys, prop)) {
-          result[prop] = '[REDACTED]'
-          continue
+      if (typeof obj.toJSON === 'function') {
+        try {
+          // we're not going to count this as an edge because it
+          // replaces the value of the currently visited object
+          edges--
+          var fResult = visit(obj.toJSON(), path)
+          return fResult
+        } catch (err) {
+          return throwsMessage(err)
         }
-        if (edgesExceeded()) {
-          result[prop] = REPLACEMENT_NODE
-          break
-        }
-        result[prop] = visit(safelyGetProp(obj, prop), path.concat(prop))
       }
-    } catch (e) {}
-    seen.pop()
-    return result
+
+      var er = isError(obj)
+      if (er) {
+        edges--
+        var eResult = visit({ name: obj.name, message: obj.message }, path)
+        return eResult
+      }
+
+      if (isArray(obj)) {
+        var aResult = []
+        for (var i = 0, len = obj.length; i < len; i++) {
+          if (edgesExceeded()) {
+            aResult.push(REPLACEMENT_NODE)
+            break
+          }
+          aResult.push(visit(obj[i], path.concat('[]')))
+        }
+        return aResult
+      }
+
+      var result = {}
+      try {
+        for (var prop in obj) {
+          if (!Object.prototype.hasOwnProperty.call(obj, prop)) continue
+          if (isDescendent(redactedPaths, path.join('.')) && shouldRedact(redactedKeys, prop)) {
+            result[prop] = '[REDACTED]'
+            continue
+          }
+          if (edgesExceeded()) {
+            result[prop] = REPLACEMENT_NODE
+            break
+          }
+          result[prop] = visit(safelyGetProp(obj, prop), path.concat(prop))
+        }
+      } catch (e) {}
+      return result
+    } finally {
+      // A failed conversion must not make a later reference look circular.
+      seen.pop()
+    }
   }
 
   return visit(obj, [])
