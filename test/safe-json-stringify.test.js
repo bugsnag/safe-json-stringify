@@ -70,6 +70,57 @@ describe('throwing toJSON', function () {
     expect(safeJsonStringify(obj)).toBe('"[Throws: Failing]"')
     expect(safeJsonStringify({ x: obj })).toBe('{"x":"[Throws: Failing]"}')
   })
+
+  it('does not mistake repeated array references for circular references', function () {
+    var obj = {
+      toJSON: function () { throw new Error('Failing') }
+    }
+    expect(safeJsonStringify([obj, obj])).toBe('["[Throws: Failing]","[Throws: Failing]"]')
+  })
+
+  it('does not mistake repeated object properties for circular references', function () {
+    var obj = {
+      toJSON: function () { throw new Error('Failing') }
+    }
+    expect(safeJsonStringify({ one: obj, two: obj })).toBe('{"one":"[Throws: Failing]","two":"[Throws: Failing]"}')
+  })
+
+  it('calls toJSON again for a later non-circular reference', function () {
+    var calls = 0
+    var obj = {
+      toJSON: function () {
+        if (++calls === 1) throw new Error('Failing')
+        return 'recovered'
+      }
+    }
+    expect(safeJsonStringify([obj, obj])).toBe('["[Throws: Failing]","recovered"]')
+    expect(calls).toBe(2)
+  })
+
+  it('does not retain a parent when a child toJSON throws', function () {
+    var obj = {
+      child: { toJSON: function () { throw new Error('Failing') } }
+    }
+    expect(safeJsonStringify([obj, obj])).toBe('[{"child":"[Throws: Failing]"},{"child":"[Throws: Failing]"}]')
+  })
+
+  it('keeps real ancestor references circular after toJSON throws', function () {
+    var broken = { toJSON: function () { throw new Error('Failing') } }
+    var obj = { one: broken }
+    obj.self = obj
+    obj.two = broken
+    expect(safeJsonStringify(obj)).toBe('{"one":"[Throws: Failing]","self":"[Circular]","two":"[Throws: Failing]"}')
+  })
+
+  if (typeof Object.defineProperty === 'function') {
+    it('unwinds every visited object when a toJSON result throws', function () {
+      var result = Object.defineProperty({}, 'toJSON', {
+        get: function () { throw new Error('Failing result') }
+      })
+      var obj = { toJSON: function () { return result } }
+      expect(safeJsonStringify([obj, obj])).toBe('["[Throws: Failing result]","[Throws: Failing result]"]')
+    })
+  }
 })
 
 if (typeof Object.create === 'function') {
